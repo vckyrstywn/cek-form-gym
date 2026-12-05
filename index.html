@@ -7,6 +7,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#000000">
 <title>Form Check</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Form Check">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&display=swap" rel="stylesheet">
 <style>
@@ -482,8 +485,8 @@ renderMenu();renderMode();renderInfo();renderLog();renderPills({});
 const CDN='https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/';
 function load(url){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=url;s.crossOrigin='anonymous';s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
 (async()=>{
-  let base=(window.MP_BASE)||CDN;
-  try{await load(base+'pose.js')}catch(e){$('status').textContent='Gagal memuat model. Pastikan internet aktif.';return}
+  let base=window.MP_BASE||'mp/';
+  try{await load(base+'pose.js')}catch(e){base=CDN;try{await load(base+'pose.js')}catch(e2){$('status').textContent='Gagal memuat model. Buka sekali dengan internet aktif.';return}}
   try{
     const p=new Pose({locateFile:f=>base+f});
     p.setOptions({modelComplexity:1,smoothLandmarks:true,enableSegmentation:false,minDetectionConfidence:0.5,minTrackingConfidence:0.5});
@@ -492,6 +495,7 @@ function load(url){return new Promise((ok,no)=>{const s=document.createElement('
     pose=p;$('status').textContent='Siap. Upload video atau tekan tombol bulat — gerakan dikenali otomatis.';
   }catch(e){console.error(e);$('status').textContent='Model gagal dijalankan di browser ini.'}
 })();
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script>
 </body>
