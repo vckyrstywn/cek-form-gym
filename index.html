@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cek Form Gym</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: pelatih di samping rak — jelas, langsung, tanpa basa-basi
+   IDEA: cermin gym dengan coretan pelatih: garis skeleton di atas tubuhmu
+   PICTURE: layar video besar dengan skeleton hijau/oranye dan sudut sendi
+   COLOUR and TYPE: putih, tinta #12151a, biru kobalt sebagai bidang panggung, oranye sinyal untuk koreksi; Archivo + Inter
+   LAYOUT: judul kecil, panggung video + panel feedback, lalu log rep, panduan, referensi */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#12151a,#eef1f5);--mute:light-dark(#5a6270,#9aa3b2);--line:light-dark(#e3e6ec,#262c36);--card:light-dark(#f5f7fa,#161b23);--blue:light-dark(#1f4bd8,#3b66f0);--ok:#16a865;--bad:#ff6a1a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Archivo,Inter,sans-serif;line-height:1.08;margin:0;text-wrap:balance}
+.band{padding:clamp(22px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+button,select,label.btn{font:600 16px Inter,sans-serif;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 16px;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+button:focus-visible,select:focus-visible,label.btn:focus-within{outline:3px solid var(--blue);outline-offset:2px}
+a{color:var(--blue)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top h1{font-size:clamp(32px,5vw,48px);font-weight:800}
+.top p{color:var(--mute);margin:8px 0 0;max-width:62ch}
+.ex{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.ex button[aria-pressed=true]{background:var(--blue);color:#fff;border-color:var(--blue)}
+</style>
+<header class="band top" style="padding-bottom:12px"><div class="wrap">
+  <h1>Cek form gerakan gym</h1>
+  <p>Pilih gerakan, lalu upload video atau nyalakan kamera. Aplikasi menggambar garis di atas tubuhmu, menghitung rep, dan menilai tiap rep berdasarkan pedoman NSCA, ACE, NASM dan jurnal biomekanika.</p>
+  <div class="ex" id="exBtns"></div>
+</div></header>
+
+<style>
+.stage{background:var(--blue);color:#fff}
+.grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px;align-items:start}
+.screen{position:relative;background:#0a0d14;border-radius:14px;overflow:hidden;aspect-ratio:16/10;display:grid;place-items:center}
+.screen canvas{width:100%;height:100%;object-fit:contain;display:block}
+.empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:#c9d3ea}
+.empty svg{width:min(150px,30%);height:auto;opacity:.9}
+.cue{position:absolute;left:12px;right:12px;bottom:12px;background:rgba(10,13,20,.78);border-radius:10px;padding:10px 14px;font:700 18px Archivo,sans-serif;display:none}
+.src{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.src button,.src label.btn{background:#fff;color:#12151a;border-color:#fff}
+.src .ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.5)}
+.panel{background:rgba(255,255,255,.1);border-radius:14px;padding:18px}
+.big{display:flex;gap:18px;align-items:baseline;flex-wrap:wrap}
+.big b{font:800 clamp(44px,7vw,64px)/1 Archivo,sans-serif}
+.big span{color:#c9d3ea;font-size:14px}
+.checks{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:8px}
+.checks li{display:grid;grid-template-columns:22px 1fr;gap:8px;background:rgba(0,0,0,.18);border-radius:8px;padding:8px 10px;font-size:15px}
+.dot{width:14px;height:14px;border-radius:50%;margin-top:4px;background:#8a94a8}
+.ok .dot{background:var(--ok)}.bad .dot{background:var(--bad)}
+.checks small{display:block;color:#c9d3ea;font-size:13px}
+.hint{font-size:14px;color:#dfe6f7;margin:10px 0 0}
+#status{font-size:14px;color:#dfe6f7;margin-top:10px;min-height:1.4em}
+@media(max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band stage"><div class="wrap grid">
+  <div>
+    <div class="screen" id="screen">
+      <canvas id="cv" width="960" height="600" style="visibility:hidden"></canvas>
+      <div class="empty" id="empty">
+        <div>
+          <svg viewBox="0 0 120 160" fill="none" stroke-linecap="round" stroke-width="6">
+            <circle cx="62" cy="20" r="11" fill="#fff" stroke="none"/>
+            <path d="M60 34 L52 78" stroke="#16a865"/><path d="M58 42 L84 54 L96 40" stroke="#16a865"/>
+            <path d="M52 78 L82 98 L64 132" stroke="#16a865"/><path d="M52 78 L30 104 L36 140" stroke="#ff6a1a"/>
+            <g fill="#fff" stroke="none"><circle cx="52" cy="78" r="5"/><circle cx="82" cy="98" r="5"/><circle cx="30" cy="104" r="5"/><circle cx="84" cy="54" r="5"/></g>
+          </svg>
+          <p style="margin:10px 0 0">Rekam dari <b>samping</b>, seluruh badan masuk frame,<br>kamera setinggi pinggang.</p>
+        </div>
+      </div>
+      <div class="cue" id="cue"></div>
+    </div>
+    <div class="src">
+      <label class="btn">Upload video<input id="file" type="file" accept="video/*" hidden></label>
+      <button id="camBtn">Kamera live</button>
+      <button id="stopBtn" class="ghost" hidden>Stop</button>
+      <select id="speed" class="ghost" aria-label="Kecepatan analisis video">
+        <option value="0.5">Analisis 0.5×</option><option value="1">Analisis 1×</option><option value="0.25">Analisis 0.25× (paling teliti)</option>
+      </select>
+    </div>
+    <div id="status">Memuat model deteksi pose…</div>
+  </div>
+  <aside class="panel" aria-live="polite">
+    <div class="big"><div><b id="reps">0</b><br><span>rep</span></div><div><b id="score">–</b><br><span>skor rata-rata</span></div></div>
+    <ul class="checks" id="checks"></ul>
+    <p class="hint" id="viewHint"></p>
+  </aside>
+</div></section>
+
+<style>
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mute)}
+td.n{text-align:right;white-space:nowrap}
+.tag{display:inline-block;border-radius:6px;padding:1px 8px;font-size:13px;font-weight:600;color:#fff;background:var(--ok)}
+.tag.b{background:var(--bad)}
+.row2{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+h2{font-size:clamp(24px,3vw,32px)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<section class="band"><div class="wrap">
+  <div class="row2"><h2>Catatan per rep</h2><span><button id="copyBtn">Salin laporan</button> <button id="resetBtn">Reset</button></span></div>
+  <table class="stack"><thead><tr><th>Rep</th><th>Skor</th><th>Sudut kunci</th><th>Koreksi</th></tr></thead><tbody id="log"><tr><td colspan="4" style="color:var(--mute)">Belum ada rep. Mulai video atau kamera.</td></tr></tbody></table>
+</div></section>
+
+<style>
+.guide{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px;margin-top:14px}
+.g{background:var(--card);border-radius:14px;padding:18px}
+.g h3{font-size:20px;margin-bottom:8px}
+.g ul{margin:0;padding-left:18px}.g li{margin:4px 0}
+.g p{margin:8px 0 0;font-size:14px;color:var(--mute)}
+.refs li{margin:6px 0}
+.note{font-size:14px;color:var(--mute);max-width:75ch}
+</style>
+<section class="band" style="padding-top:0"><div class="wrap">
+  <h2 id="gTitle">Standar yang dipakai</h2>
+  <div class="guide" id="guide"></div>
+  <h2 style="margin-top:36px">Referensi</h2>
+  <ol class="refs" id="refs"></ol>
+  <p class="note">Batasan: kamera 2D hanya melihat posisi sendi, bukan lengkungan tulang belakang, posisi bar, atau beban. Hasil bisa meleset bila badan terpotong, cahaya gelap, atau baju longgar. Ambang sudut di sini adalah titik awal umum, bukan aturan mutlak; anatomi dan tujuan latihan tiap orang berbeda. Kalau ada nyeri atau riwayat cedera, konsultasikan ke pelatih bersertifikat atau fisioterapis.</p>
+  <p class="note" id="camNote"></p>
+</div></section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const REFS={
+ nsca_sq:['Myer dkk. (2014) The back squat: proposed assessment of functional deficits and technical factors. Strength Cond J.','https://pmc.ncbi.nlm.nih.gov/articles/PMC4262933'],
+ bio_sq:['A Biomechanical Review of the Squat Exercise: Implications for Clinical Practice. Int J Sports Phys Ther, 2024.','https://pmc.ncbi.nlm.nih.gov/articles/PMC10987311/'],
+ nsca_depth:['NSCA Coach — Considerations for Squat Depth (Purdin, 2021).','https://www.nsca.com/education/articles/nsca-coach/considerations-for-squat-depth'],
+ nasm_sq:['NASM — Squat Form: What does it tell us?','https://blog.nasm.org/ces/squat-form/'],
+ nasm_pu:['NASM — Proper Push-Up Form and Technique.','https://blog.nasm.org/nasm-guide-to-push-ups/form-and-technique'],
+ ace_pu:['ACE Exercise Library — Push-up.','https://www.acefitness.org/resources/everyone/exercise-library/41/push-up/'],
+ nsca_lunge:['NSCA PTQ — The Undervalued Lunge.','https://dxpprod.nsca.com/contentassets/24dd7222ed1b4caeb8a0a46b81bd11f3/ptq-4.4.9-the-undervalued-lunge.pdf'],
+ ace_lunge:['ACE Exercise Library — Forward Lunge.','https://www.acefitness.org/resources/everyone/exercise-library/94'],
+ ace_dl:['ACE — Technique Series: How to Deadlift.','https://www.acefitness.org/continuing-education/prosource/september-2015/5579/technique-series-how-to-deadlift/'],
+ nsca_dl:['NSCA TSAC Report — The Deadlift and Its Application to Overall Performance.','https://www.nsca.com/education/articles/tsac-report/the-deadlift-and-its-application-to-overall-performance/'],
+ nfpt_dl:['NFPT — Deadlift technique (lockout tanpa condong ke belakang).','https://nfpt.com/?p=4590'],
+ ace_lib:['ACE Exercise Library (biceps curl, overhead press).','https://www.acefitness.org/resources/everyone/exercise-library/']
+};
+
+// landmark index MediaPipe
+const L={nose:0,lEar:7,rEar:8,lSh:11,rSh:12,lEl:13,rEl:14,lWr:15,rWr:16,lHip:23,rHip:24,lKn:25,rKn:26,lAn:27,rAn:28,lHe:29,rHe:30,lFt:31,rFt:32};
+const BONES=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,29],[29,31],[27,31],[28,30],[30,32],[28,32]];
+
+const ang=(a,b,c)=>{const v1=[a.x-b.x,a.y-b.y],v2=[c.x-b.x,c.y-b.y];const d=(v1[0]*v2[0]+v1[1]*v2[1])/(Math.hypot(...v1)*Math.hypot(...v2)||1);return Math.acos(Math.max(-1,Math.min(1,d)))*180/Math.PI};
+const fromVert=(top,bot)=>Math.atan2(Math.abs(top.x-bot.x),Math.abs(bot.y-top.y))*180/Math.PI;
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+
+// metrics per frame (pixel coords)
+function metrics(P){
+  const vis=i=>P[i].visibility??1;
+  const sideL=[11,13,15,23,25,27].reduce((s,i)=>s+vis(i),0), sideR=[12,14,16,24,26,28].reduce((s,i)=>s+vis(i),0);
+  const s=sideL>=sideR?'l':'r', k=n=>P[L[s+n]], o=n=>P[L[(s==='l'?'r':'l')+n]];
+  const sh=k('Sh'),el=k('El'),wr=k('Wr'),hip=k('Hip'),kn=k('Kn'),an=k('An'),he=k('He'),ft=k('Ft'),ear=P[s==='l'?7:8];
+  const torso=dist(sh,hip)||1, shW=dist(P[11],P[12]);
+  const front=shW>0.45*torso;
+  const face=Math.sign((P[0].x-sh.x)||1);
+  const mid={x:(he.x+ft.x)/2,y:(he.y+ft.y)/2};
+  const m={P,s,front,face,torso,sh,el,wr,hip,kn,an,ear,mid,
+    knee:ang(hip,kn,an), hipA:ang(sh,hip,kn), elbow:ang(sh,el,wr), line:ang(sh,hip,an),
+    head:ang(ear,sh,hip), torsoLean:fromVert(sh,hip), shin:fromVert(kn,an), upperArm:fromVert(sh,el),
+    leanBack:(sh.x-hip.x)*face<0?fromVert(sh,hip):0,
+    sag:((an.x-sh.x)*(hip.y-sh.y)-(an.y-sh.y)*(hip.x-sh.x))*face,
+    vis:Math.min(vis(L[s+'Sh']),vis(L[s+'Hip']),vis(L[s+'Kn']))};
+  // kedua kaki (lunge) & lutut kiri-kanan (front view)
+  const legs=[['l',P[23],P[25],P[27]],['r',P[24],P[26],P[28]]].map(([n,h,kk,a])=>({n,knee:ang(h,kk,a),shin:fromVert(kk,a),kn:kk}));
+  m.legs=legs; m.minKnee=Math.min(legs[0].knee,legs[1].knee);
+  m.kneeW=dist(P[25],P[26]); m.ankW=dist(P[27],P[28]); m.hipTilt=Math.abs(P[23].y-P[24].y)/torso;
+  const fl=legs[0].shin<=legs[1].shin?legs[0]:legs[1], rl=fl===legs[0]?legs[1]:legs[0];
+  m.frontLeg=fl; m.rearLeg=rl;
+  return m;
+}
+
+// definisi gerakan: p = metrik fase; rep = turun di bawah enter lalu naik di atas exit
+const EX={
+ squat:{name:'Squat',view:'Samping (utama) atau depan untuk cek lutut ke dalam',p:m=>m.knee,enter:140,exit:160,key:m=>`lutut ${Math.round(m.knee)}°`,
+  checks:[
+   {t:'b',lbl:'Kedalaman: paha minimal sejajar lantai',why:'Instruksi umum: turun sampai bagian atas paha sejajar lantai, sendi panggul setara atau sedikit di bawah lutut. Kedalaman ideal bisa disesuaikan tujuan latihan.',ref:['nsca_sq','nsca_depth'],j:[23,24,25,26],
+    f:m=>m.front?null:(m.hip.y>=m.kn.y-0.08*m.torso?true:'Kurang dalam — turunkan sampai paha sejajar lantai')},
+   {t:'b',lbl:'Badan tidak terlalu membungkuk',why:'Sudut batang badan sebaiknya kira-kira sejajar tulang kering. Badan yang terlalu condong menggeser beban ke punggung bawah dan pinggul.',ref:['bio_sq','nsca_sq'],j:[11,12,23,24],
+    f:m=>m.front?null:(m.torsoLean-m.shin<=25||m.torsoLean<=45?true:'Badan terlalu condong ke depan — dada lebih tegak')},
+   {t:'b',lbl:'Lutut tidak masuk ke dalam (valgus)',why:'Dari depan, lutut harus searah jari kaki. Lutut yang jatuh ke dalam dikaitkan dengan risiko cedera ACL.',ref:['nasm_sq','nsca_sq'],j:[25,26],
+    f:m=>!m.front?null:(m.kneeW>=0.8*m.ankW?true:'Lutut masuk ke dalam — dorong lutut searah jari kaki')},
+   {t:'a',lbl:'Panggul rata kiri-kanan',why:'Beban harus terbagi rata; panggul yang miring menandakan pergeseran beban ke satu sisi.',ref:['nasm_sq'],j:[23,24],
+    f:m=>!m.front?null:(m.hipTilt<0.1?true:'Panggul miring — bagi beban rata di kedua kaki')}
+  ]},
+ pushup:{name:'Push-up',view:'Samping',p:m=>m.elbow,enter:140,exit:155,key:m=>`siku ${Math.round(m.elbow)}°`,
+  checks:[
+   {t:'a',lbl:'Badan lurus kepala–tumit',why:'Badan harus membentuk garis lurus seperti papan; pinggul tidak turun dan tidak menungging.',ref:['nasm_pu','ace_pu'],j:[11,12,23,24,27,28],
+    f:m=>m.line>=158?true:(m.sag>0?'Pinggul turun — kencangkan perut & bokong':'Pinggul terlalu tinggi — turunkan sampai badan lurus')},
+   {t:'b',lbl:'Turun cukup dalam (siku ±90°)',why:'Turun sampai lengan atas sejajar badan atau dada mendekati lantai.',ref:['ace_pu','nasm_pu'],j:[13,14],
+    f:m=>m.elbow<=100?true:'Kurang dalam — turun sampai siku ±90°'},
+   {t:'a',lbl:'Kepala segaris bahu',why:'Telinga sejajar bahu, leher netral, tidak menunduk atau mendongak.',ref:['nasm_pu'],j:[0,7,8],
+    f:m=>m.head>=150?true:'Kepala jatuh — jaga telinga segaris bahu'}
+  ]},
+ lunge:{name:'Lunge',view:'Samping',p:m=>m.minKnee,enter:140,exit:160,key:m=>`lutut depan ${Math.round(m.frontLeg.knee)}°`,
+  checks:[
+   {t:'b',lbl:'Lutut depan ±90°',why:'Turunkan panggul sampai kedua lutut sekitar 90°, sendi tidak lebih tertekuk dari 90°.',ref:['nsca_lunge','ace_lunge'],j:[25,26],
+    f:m=>m.frontLeg.knee<=110?(m.frontLeg.knee>=70?true:'Lutut depan terlalu tertekuk — langkah sedikit lebih panjang'):'Kurang dalam — turunkan panggul sampai lutut ±90°'},
+   {t:'b',lbl:'Lutut depan di atas pergelangan kaki',why:'Lutut depan berada di atas pergelangan kaki, bukan jauh melewati jari kaki; fokus menurunkan panggul, bukan mendorongnya ke depan.',ref:['nsca_lunge','ace_lunge'],j:[25,26,27,28],
+    f:m=>m.frontLeg.shin<=30?true:'Lutut depan terlalu maju — turunkan panggul lurus ke bawah'},
+   {t:'a',lbl:'Badan tegak',why:'Batang badan tegak dan stabil, tidak miring atau bergoyang.',ref:['nsca_lunge','ace_lunge'],j:[11,12,23,24],
+    f:m=>m.p<150?(m.torsoLean<=25?true:'Badan condong — dada tegak, core dikencangkan'):null}
+  ]},
+ curl:{name:'Biceps curl',view:'Samping',p:m=>m.elbow,enter:120,exit:150,key:m=>`siku ${Math.round(m.elbow)}°`,
+  checks:[
+   {t:'b',lbl:'Angkat penuh',why:'Tekuk siku sampai beban dekat bahu untuk rentang gerak penuh.',ref:['ace_lib'],j:[13,14,15,16],
+    f:m=>m.elbow<=65?true:'Angkat kurang tinggi — tekuk siku penuh'},
+   {t:'a',lbl:'Siku diam di samping badan',why:'Lengan atas tetap di samping badan; hanya lengan bawah yang bergerak.',ref:['ace_lib'],j:[11,12,13,14],
+    f:m=>m.p<140?(m.upperArm<=25?true:'Siku maju — kunci siku di samping badan'):null},
+   {t:'r',lbl:'Tanpa mengayun badan',why:'Badan tegak dan diam; mengayun berarti beban terlalu berat.',ref:['ace_lib'],j:[11,12,23,24],
+    f:(m,r)=>r.tMax-r.tMin<=10?true:'Badan mengayun — kurangi beban, gerak terkontrol'}
+  ]},
+ press:{name:'Overhead press',view:'Samping',p:m=>180-m.elbow,enter:60,exit:90,key:m=>`siku ${Math.round(m.elbow)}°`,
+  checks:[
+   {t:'b',lbl:'Kunci siku penuh di atas',why:'Dorong sampai lengan lurus di atas kepala.',ref:['ace_lib'],j:[13,14],
+    f:m=>m.elbow>=162?true:'Belum lurus — kunci siku penuh di atas'},
+   {t:'b',lbl:'Beban di atas bahu',why:'Di posisi atas, pergelangan tangan berada di atas bahu/kepala, bukan di depan.',ref:['ace_lib'],j:[15,16,11,12],
+    f:m=>m.front?null:(Math.abs(m.wr.x-m.sh.x)<=0.3*m.torso?true:'Beban terlalu di depan — dorong lurus ke atas kepala')},
+   {t:'a',lbl:'Tidak condong ke belakang',why:'Kencangkan core dan bokong; punggung bawah jangan melengkung berlebihan.',ref:['ace_lib'],j:[11,12,23,24],
+    f:m=>m.front?null:(m.leanBack<=12?true:'Badan condong ke belakang — kencangkan perut & bokong')}
+  ]},
+ deadlift:{name:'Deadlift',view:'Samping',p:m=>m.hipA,enter:150,exit:165,key:m=>`panggul ${Math.round(m.hipA)}°`,
+  checks:[
+   {t:'b',lbl:'Pinggul di atas lutut, di bawah bahu',why:'Posisi awal: pinggul lebih tinggi dari lutut dan lebih rendah dari bahu — gerakan utama adalah hip hinge, bukan squat.',ref:['ace_dl','nsca_dl'],j:[23,24,25,26],
+    f:m=>m.hip.y<m.kn.y-0.05*m.torso?(m.hip.y>m.sh.y?true:'Pinggul terlalu tinggi — tekuk lutut sedikit'):'Pinggul terlalu rendah — dorong pinggul ke belakang, jangan squat'},
+   {t:'b',lbl:'Bahu di atas / sedikit depan bar',why:'Saat di bawah, bahu berada di atas atau sedikit di depan bar.',ref:['nsca_dl'],j:[11,12,15,16],
+    f:m=>(m.sh.x-m.wr.x)*m.face>=-0.12*m.torso?true:'Bahu di belakang bar — majukan bahu sedikit'},
+   {t:'b',lbl:'Bar dekat badan',why:'Bar tetap dekat badan, jalur bar lurus di atas tengah telapak kaki.',ref:['ace_dl','nsca_dl'],j:[15,16,27,28],
+    f:m=>Math.abs(m.wr.x-m.mid.x)<=0.35*m.torso?true:'Bar menjauh — jaga bar menempel tulang kering/paha'},
+   {t:'a',lbl:'Lockout tanpa condong ke belakang',why:'Selesaikan dengan ekstensi panggul penuh; jangan hiperekstensi atau condong ke belakang.',ref:['nfpt_dl','ace_dl'],j:[11,12,23,24],
+    f:m=>m.hipA>160?(m.leanBack<=10?true:'Condong ke belakang saat lockout — cukup berdiri tegak'):null}
+  ]}
+};
+
+let cur='squat', pose=null, running=false, src=null, stream=null;
+let st={reps:[],inRep:false,rep:null,live:{}};
+const cv=$('cv'),cx=cv.getContext('2d');
+
+function renderEx(){
+  $('exBtns').innerHTML=Object.entries(EX).map(([k,e])=>`<button aria-pressed="${k===cur}" data-k="${k}">${e.name}</button>`).join('');
+  const e=EX[cur];
+  $('viewHint').textContent=`Sudut kamera terbaik: ${e.view}.`;
+  $('gTitle').textContent=`Standar ${e.name} yang dipakai`;
+  $('guide').innerHTML=e.checks.map(c=>`<div class="g"><h3>${esc(c.lbl)}</h3><p style="color:inherit;font-size:15px">${esc(c.why)}</p><p>Sumber: ${c.ref.map(r=>`<a href="${REFS[r][1]}">[${Object.keys(REFS).indexOf(r)+1}]</a>`).join(' ')}</p></div>`).join('');
+  $('refs').innerHTML=Object.values(REFS).map(([t,u])=>`<li><a href="${u}">${esc(t)}</a></li>`).join('');
+  renderChecks({});
+}
+function renderChecks(live){
+  $('checks').innerHTML=EX[cur].checks.map((c,i)=>{const v=live[i];const cls=v===true?'ok':(typeof v==='string'?'bad':'');
+    return `<li class="${cls}"><span class="dot"></span><span>${esc(c.lbl)}${typeof v==='string'?`<small>${esc(v)}</small>`:''}</span></li>`}).join('');
+}
+function renderLog(){
+  const r=st.reps;
+  $('reps').textContent=r.length;
+  $('score').textContent=r.length?Math.round(r.reduce((s,x)=>s+x.score,0)/r.length)+'%':'–';
+  $('log').innerHTML=r.length?r.map((x,i)=>`<tr><td>${i+1}</td><td class="n"><span class="tag ${x.score<100?'b':''}">${x.score}%</span></td><td>${esc(x.key)}</td><td>${x.issues.length?x.issues.map(esc).join('<br>'):'Bagus, sesuai standar'}</td></tr>`).join('')
+    :'<tr><td colspan="4" style="color:var(--mute)">Belum ada rep. Mulai video atau kamera.</td></tr>';
+}
+function reset(){st={reps:[],inRep:false,rep:null,live:{}};renderLog();renderChecks({});$('cue').style.display='none'}
+
+function process(P){
+  const e=EX[cur], m=metrics(P); m.p=e.p(m);
+  if(m.vis<0.4){setCue('Badan tidak terlihat jelas — mundur agar seluruh badan masuk frame',true);return {m,bad:new Set()}}
+  const live={},bad=new Set();
+  e.checks.forEach((c,i)=>{ if(c.t==='a'){const v=c.f(m);live[i]=v; if(typeof v==='string'){c.j.forEach(j=>bad.add(j))}} });
+  // state machine rep
+  if(!st.inRep&&m.p<e.enter){st.inRep=true;st.rep={min:m,fails:{},app:{},msg:{},tMin:m.torsoLean,tMax:m.torsoLean,frames:0}}
+  if(st.inRep){
+    const r=st.rep;r.frames++;
+    if(m.p<r.min.p)r.min=m;
+    r.tMin=Math.min(r.tMin,m.torsoLean);r.tMax=Math.max(r.tMax,m.torsoLean);
+    e.checks.forEach((c,i)=>{if(c.t!=='a')return;if(live[i]!==null&&live[i]!==undefined)r.app[i]=1;if(typeof live[i]==='string'){r.fails[i]=(r.fails[i]||0)+1;r.msg[i]=live[i]}});
+    if(m.p>e.exit){
+      st.inRep=false;
+      if(r.frames>=4){
+        const issues=[];let pass=0,tot=0;const res={};
+        e.checks.forEach((c,i)=>{let v;
+          if(c.t==='a')v=r.fails[i]>=3?r.msg[i]:(r.app[i]?true:null);
+          else v=c.f(r.min,r);
+          if(v===null)return; tot++; res[i]=v; if(v===true)pass++; else issues.push(v);});
+        st.reps.push({score:tot?Math.round(pass/tot*100):100,issues,key:e.key(r.min)});
+        st.live=res;renderLog();
+        setCue(issues.length?issues[0]:`Rep ${st.reps.length}: bagus!`,!!issues.length);
+      }
+    }
+  }
+  const show={...st.live};Object.keys(live).forEach(i=>{if(live[i]!==null&&live[i]!==undefined)show[i]=live[i]});
+  renderChecks(show);
+  return {m,bad};
+}
+function setCue(t,isBad){const c=$('cue');c.style.display='block';c.textContent=t;c.style.borderLeft=`6px solid ${isBad?'#ff6a1a':'#16a865'}`}
+
+function draw(img,lm){
+  const W=img.videoWidth||img.width,H=img.videoHeight||img.height;
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}
+  cx.drawImage(img,0,0,W,H);
+  if(!lm)return;
+  const P=lm.map(p=>({x:p.x*W,y:p.y*H,visibility:p.visibility}));
+  const {m,bad}=process(P);
+  const lw=Math.max(3,W/180);
+  cx.lineCap='round';
+  BONES.forEach(([a,b])=>{if((P[a].visibility??1)<0.35||(P[b].visibility??1)<0.35)return;
+    cx.strokeStyle=(bad.has(a)||bad.has(b))?'#ff6a1a':'#16e07f';cx.lineWidth=lw;
+    cx.beginPath();cx.moveTo(P[a].x,P[a].y);cx.lineTo(P[b].x,P[b].y);cx.stroke()});
+  for(let i=11;i<33;i++){if((P[i].visibility??1)<0.35)continue;cx.fillStyle=bad.has(i)?'#ff6a1a':'#fff';cx.beginPath();cx.arc(P[i].x,P[i].y,lw*1.2,0,7);cx.fill()}
+  // label sudut kunci
+  const e=EX[cur],at=cur==='deadlift'?m.hip:(['pushup','curl','press'].includes(cur)?m.el:(cur==='lunge'?m.frontLeg.kn:m.kn));
+  const txt=e.key(m);cx.font=`700 ${Math.round(lw*5)}px Archivo,sans-serif`;
+  const tw=cx.measureText(txt).width,pad=lw*1.5,bx=Math.min(W-tw-pad*2-4,at.x+lw*4),by=Math.max(lw*6,at.y-lw*3);
+  cx.fillStyle='rgba(10,13,20,.75)';cx.fillRect(bx,by-lw*5,tw+pad*2,lw*6.6);cx.fillStyle='#fff';cx.fillText(txt,bx+pad,by);
+}
+
+function onResults(r){draw(r.image,r.poseLandmarks)}
+
+async function loop(){
+  if(!running)return;
+  const v=src;
+  if(v.readyState>=2&&!v.paused){try{await pose.send({image:v})}catch(e){console.error(e)}}
+  if(src&&src.ended){stop(`Selesai. ${st.reps.length} rep dianalisis.`);return}
+  requestAnimationFrame(loop);
+}
+function begin(v,msg){$('empty').style.display='none';cv.style.visibility='visible';running=true;src=v;$('stopBtn').hidden=false;$('status').textContent=msg;loop()}
+function stop(msg){running=false;if(src){src.pause()}if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}$('stopBtn').hidden=true;if(msg)$('status').textContent=msg}
+
+$('file').addEventListener('change',e=>{
+  const f=e.target.files[0];if(!f)return;if(!pose){$('status').textContent='Model belum siap, tunggu sebentar lalu coba lagi.';return}
+  stop();reset();const v=document.createElement('video');v.src=URL.createObjectURL(f);v.muted=true;v.playsInline=true;
+  v.onloadeddata=()=>{v.playbackRate=+$('speed').value;v.play().then(()=>begin(v,`Menganalisis ${f.name}…`)).catch(()=>$('status').textContent='Video tidak bisa diputar di browser ini.')};
+  e.target.value='';
+});
+$('camBtn').addEventListener('click',async()=>{
+  if(!pose){$('status').textContent='Model belum siap, tunggu sebentar.';return}
+  stop();reset();
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:1280},height:{ideal:720}},audio:false});
+    const v=document.createElement('video');v.srcObject=stream;v.muted=true;v.playsInline=true;await v.play();
+    begin(v,'Kamera aktif. Berdiri menyamping, seluruh badan masuk frame.');
+  }catch(err){
+    $('status').textContent='Kamera tidak bisa dibuka di tampilan ini (diblokir browser/penampil). Pakai Upload video, atau buka lewat Chrome/Edge dan izinkan akses kamera.';
+  }
+});
+$('stopBtn').addEventListener('click',()=>stop('Dihentikan.'));
+$('speed').addEventListener('change',()=>{if(src&&!src.srcObject)src.playbackRate=+$('speed').value});
+$('resetBtn').addEventListener('click',reset);
+$('copyBtn').addEventListener('click',async()=>{
+  const t=`Laporan ${EX[cur].name}: ${st.reps.length} rep, skor rata-rata ${$('score').textContent}\n`+st.reps.map((x,i)=>`Rep ${i+1} (${x.score}%, ${x.key}): ${x.issues.join('; ')||'sesuai standar'}`).join('\n');
+  try{await navigator.clipboard.writeText(t);$('copyBtn').textContent='Tersalin'}catch(e){$('copyBtn').textContent='Gagal menyalin'}
+  setTimeout(()=>$('copyBtn').textContent='Salin laporan',1500);
+});
+$('exBtns').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;cur=b.dataset.k;reset();renderEx()});
+
+renderEx();
+
+// muat MediaPipe Pose: file lokal dulu, fallback ke CDN
+const CDN='https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/';
+function load(url){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=url;s.crossOrigin='anonymous';s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
+(async()=>{
+  let base=CDN;
+  try{await load(base+'pose.js')}catch(e){$('status').textContent='Gagal memuat model. Pastikan internet aktif saat membuka aplikasi.';return}
+  try{
+    const p=new Pose({locateFile:f=>base+f});
+    p.setOptions({modelComplexity:1,smoothLandmarks:true,enableSegmentation:false,minDetectionConfidence:0.5,minTrackingConfidence:0.5});
+    p.onResults(onResults);
+    await p.initialize();
+    pose=p;$('status').textContent='Model siap. Upload video atau nyalakan kamera.';
+  }catch(e){console.error(e);$('status').textContent='Model gagal dijalankan di browser ini.'}
+})();
+}
+</script>
+</body>
+</html>
