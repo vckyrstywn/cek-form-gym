@@ -69,6 +69,7 @@ a{color:#8fb8ff}
   <div class="cue" id="cue" role="status"><i></i><span id="cueT"></span></div>
   <div class="right">
     <div class="num" id="score">–<small>skor</small></div>
+    <button class="icon" id="logBtn" aria-label="Riwayat rep"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
     <button class="icon" id="infoBtn" aria-label="Standar dan referensi"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></button>
   </div>
   <div class="pills" id="pills"></div>
@@ -86,19 +87,21 @@ a{color:#8fb8ff}
 .shutter.rec b{width:28px;height:28px;border-radius:8px;background:var(--bad)}
 .mode{height:46px;padding:0 20px;border-radius:999px;background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);font-size:15px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#ffd60a;display:flex;align-items:center;gap:8px;max-width:56vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mode em{font-style:normal;font-size:11px;color:#000;background:#ffd60a;border-radius:6px;padding:1px 6px;letter-spacing:.06em}
-.spd{font-size:14px;font-weight:700}
+.spd{font-size:12px;font-weight:700}
+.prog{position:fixed;left:0;top:0;height:3px;width:0;background:#ffd60a;z-index:5;transition:width .2s}
 label.icon{cursor:pointer}
 </style>
+<div class="prog" id="prog"></div>
 <nav class="dock">
   <div class="row">
-    <button class="icon big spd" id="speed" aria-label="Kecepatan analisis video">0.5×</button>
+    <button class="icon big spd" id="speed" aria-label="Ketelitian analisis video">Normal</button>
     <button class="shutter" id="shutter" aria-label="Mulai kamera live"><b></b></button>
     <button class="icon big" id="menuBtn" aria-label="Pilih gerakan"><svg viewBox="0 0 24 24" fill="#fff"><circle cx="6" cy="9" r="2"/><circle cx="12" cy="9" r="2"/><circle cx="18" cy="9" r="2"/><circle cx="6" cy="15" r="2"/><circle cx="12" cy="15" r="2"/><circle cx="18" cy="15" r="2"/></svg></button>
   </div>
   <div class="row">
     <label class="icon big" aria-label="Upload video"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 14l3-3 5 5M14 12l2-2 5 5"/></svg><input id="file" type="file" accept="video/*" hidden></label>
     <button class="mode" id="modeBtn"><em>AUTO</em><span id="modeT">Deteksi</span></button>
-    <button class="icon big" id="logBtn" aria-label="Riwayat rep"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
+    <button class="icon big" id="flipBtn" aria-label="Balik kamera"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 8a8 8 0 0 0-14.5-2M4 4v3h3"/><path d="M4 16a8 8 0 0 0 14.5 2M20 20v-3h-3"/></svg></button>
   </div>
 </nav>
 
@@ -267,7 +270,8 @@ const EX={
   ]}
 };
 
-let cur='squat', auto=true, detected=null, buf=[], fc=0, cand=null, candN=0, pose=null, running=false, src=null, stream=null, speed=0.5;
+let cur='squat', auto=true, detected=null, buf=[], fc=0, cand=null, candN=0, pose=null, running=false, src=null, stream=null, facing='user', job=0;
+const Q={Cepat:8,Normal:15,Teliti:30},QK=Object.keys(Q);let q='Normal';
 let st={reps:[],inRep:false,rep:null,live:{}};
 const cv=$('cv'),cx=cv.getContext('2d');
 
@@ -386,34 +390,68 @@ function draw(img,lm){
 }
 function onResults(r){draw(r.image,r.poseLandmarks)}
 
-async function loop(){
-  if(!running)return;
-  const v=src;
-  if(v.readyState>=2&&!v.paused){try{await pose.send({image:v})}catch(e){console.error(e)}}
-  if(src&&src.ended){stop();setCue(`Selesai — ${st.reps.length} rep dianalisis`);if(st.reps.length)openSheet('log');return}
-  requestAnimationFrame(loop);
+const work=document.createElement('canvas'),wx=work.getContext('2d');
+function mkVideo(){const v=document.createElement('video');v.muted=true;v.playsInline=true;v.setAttribute('playsinline','');v.setAttribute('muted','');
+  v.style.cssText='position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none';document.body.appendChild(v);return v}
+const wait=(p,ms)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(new Error('timeout')),ms))]);
+async function sendFrame(v){
+  const W=v.videoWidth,H=v.videoHeight;if(!W)return;
+  const k=Math.min(1,720/Math.max(W,H));const w=Math.round(W*k),h=Math.round(H*k);
+  if(work.width!==w||work.height!==h){work.width=w;work.height=h}
+  wx.drawImage(v,0,0,w,h);
+  await wait(pose.send({image:work}),6000);
 }
-function begin(v,live){$('empty').style.display='none';$('frame').style.display='none';cv.style.visibility='visible';running=true;src=v;$('shutter').classList.add('rec');$('shutter').setAttribute('aria-label','Stop');loop()}
-function stop(){running=false;if(src)src.pause();if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}$('shutter').classList.remove('rec');$('shutter').setAttribute('aria-label','Mulai kamera live')}
+function prog(x){$('prog').style.width=(x==null?0:x*100)+'%'}
+function begin(v){$('empty').style.display='none';$('frame').style.display='none';cv.style.visibility='visible';running=true;src=v;$('shutter').classList.add('rec');$('shutter').setAttribute('aria-label','Stop')}
+function stop(){running=false;job++;
+  if(src){src.pause();if(src.src&&src.src.startsWith('blob:'))URL.revokeObjectURL(src.src);src.removeAttribute('src');src.srcObject=null;src.remove();src=null}
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
+  prog(null);$('shutter').classList.remove('rec');$('shutter').setAttribute('aria-label','Mulai kamera live')}
+const once=(el,ev,ms)=>wait(new Promise(ok=>el.addEventListener(ev,ok,{once:true})),ms);
+
+async function analyzeFile(f){
+  stop();reset();const my=job;
+  const v=mkVideo();v.preload='auto';v.src=URL.createObjectURL(f);
+  try{await once(v,'loadedmetadata',15000)}catch(e){stop();setCue('Video tidak bisa dibaca di browser ini',true);return}
+  try{await v.play();v.pause()}catch(e){}
+  begin(v);setCue('Menganalisis video…');
+  const dur=v.duration,step=1/Q[q];let fails=0;
+  for(let t=0;t<dur&&job===my;t+=step){
+    const sk=once(v,'seeked',5000);v.currentTime=Math.min(t+0.001,dur-0.01);
+    try{await sk;await sendFrame(v);fails=0}catch(e){if(++fails>5){stop();setCue('Analisis macet — coba video lebih pendek atau mode Cepat',true);return}}
+    prog(t/dur);
+  }
+  if(job!==my)return;
+  stop();setCue(`Selesai — ${st.reps.length} rep dianalisis`);if(st.reps.length)openSheet('log');
+}
+async function liveLoop(my){
+  while(job===my&&src){
+    if(src.readyState>=2){try{await sendFrame(src)}catch(e){console.warn(e)}}
+    await new Promise(r=>requestAnimationFrame(r));
+  }
+}
+async function startCam(){
+  stop();const my=job;
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1280},height:{ideal:720}},audio:false});
+    const v=mkVideo();v.srcObject=stream;await v.play();
+    begin(v);setCue(facing==='user'?'Kamera depan aktif':'Kamera belakang aktif');liveLoop(my);
+  }catch(err){stop();setCue('Kamera tidak bisa dibuka — izinkan akses kamera',true)}
+}
 
 $('file').addEventListener('change',e=>{
-  const f=e.target.files[0];if(!f)return;if(!pose){setCue('Model belum siap, tunggu sebentar',true);return}
-  stop();reset();const v=document.createElement('video');v.src=URL.createObjectURL(f);v.muted=true;v.playsInline=true;v.setAttribute('playsinline','');
-  v.onloadeddata=()=>{v.playbackRate=speed;v.play().then(()=>{begin(v);setCue('Menganalisis video…')}).catch(()=>setCue('Video tidak bisa diputar',true))};
-  e.target.value='';
-});
-$('shutter').addEventListener('click',async()=>{
-  if(running){stop();if(st.reps.length)openSheet('log');return}
+  const f=e.target.files[0];e.target.value='';if(!f)return;
   if(!pose){setCue('Model belum siap, tunggu sebentar',true);return}
-  reset();
-  try{
-    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:720}},audio:false});
-    const v=document.createElement('video');v.srcObject=stream;v.muted=true;v.playsInline=true;v.setAttribute('playsinline','');await v.play();
-    begin(v);setCue('Kamera aktif — mulai bergerak');
-  }catch(err){setCue('Kamera tidak bisa dibuka — izinkan akses kamera',true)}
+  analyzeFile(f);
 });
-const SP=[0.5,1,0.25];
-$('speed').addEventListener('click',()=>{speed=SP[(SP.indexOf(speed)+1)%SP.length];$('speed').textContent=speed+'×';if(src&&!src.srcObject)src.playbackRate=speed});
+$('shutter').addEventListener('click',()=>{
+  if(running){const live=!!stream;stop();if(st.reps.length)openSheet('log');else if(!live)setCue('Analisis dihentikan');return}
+  if(!pose){setCue('Model belum siap, tunggu sebentar',true);return}
+  reset();startCam();
+});
+$('flipBtn').addEventListener('click',()=>{facing=facing==='user'?'environment':'user';
+  if(stream){startCam()}else setCue(facing==='user'?'Pakai kamera depan':'Pakai kamera belakang')});
+$('speed').addEventListener('click',()=>{q=QK[(QK.indexOf(q)+1)%QK.length];$('speed').textContent=q;setCue(`Analisis video: ${q} (${Q[q]} frame/detik)`)});
 $('menuL').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(b.dataset.k==='auto'){auto=true}else{auto=false;cur=b.dataset.k}
   reset();renderMenu();renderMode();renderInfo();renderPills({});closeSheets()});
