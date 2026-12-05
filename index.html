@@ -175,6 +175,8 @@ const REFS={
  ace_dl:['ACE — Technique Series: How to Deadlift.','https://www.acefitness.org/continuing-education/prosource/september-2015/5579/technique-series-how-to-deadlift/'],
  nsca_dl:['NSCA TSAC Report — The Deadlift and Its Application to Overall Performance.','https://www.nsca.com/education/articles/tsac-report/the-deadlift-and-its-application-to-overall-performance/'],
  nfpt_dl:['NFPT — Deadlift technique (lockout tanpa condong ke belakang).','https://nfpt.com/?p=4590'],
+ ace_fly:['ACE Exercise Library — Standing Incline Cable Flyes.','https://www.acefitness.org/education-and-resources/lifestyle/exercise-library/163/standing-incline-cable-flyes/'],
+ legion_fly:['Legion Athletics — Low-to-High Cable Fly: instructions & expert tips.','https://legionathletics.com/low-to-high-cable-fly/'],
  ace_lib:['ACE Exercise Library (biceps curl, overhead press).','https://www.acefitness.org/resources/everyone/exercise-library/']
 };
 
@@ -184,6 +186,7 @@ const BONES=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23
 
 const ang=(a,b,c)=>{const v1=[a.x-b.x,a.y-b.y],v2=[c.x-b.x,c.y-b.y];const d=(v1[0]*v2[0]+v1[1]*v2[1])/(Math.hypot(...v1)*Math.hypot(...v2)||1);return Math.acos(Math.max(-1,Math.min(1,d)))*180/Math.PI};
 const fromVert=(top,bot)=>Math.atan2(Math.abs(top.x-bot.x),Math.abs(bot.y-top.y))*180/Math.PI;
+const ang3=(a,b,c)=>{const u=[a.x-b.x,a.y-b.y,a.z-b.z],v=[c.x-b.x,c.y-b.y,c.z-b.z];const d=(u[0]*v[0]+u[1]*v[1]+u[2]*v[2])/(Math.hypot(...u)*Math.hypot(...v)||1);return Math.acos(Math.max(-1,Math.min(1,d)))*180/Math.PI};
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 
 // metrics per frame (pixel coords)
@@ -208,6 +211,10 @@ function metrics(P){
   m.kneeW=dist(P[25],P[26]); m.ankW=dist(P[27],P[28]); m.hipTilt=Math.abs(P[23].y-P[24].y)/torso;
   const fl=legs[0].shin<=legs[1].shin?legs[0]:legs[1], rl=fl===legs[0]?legs[1]:legs[0];
   m.frontLeg=fl; m.rearLeg=rl;
+  const Wl=P.w;
+  m.elbL=Wl?ang3(Wl[11],Wl[13],Wl[15]):ang(P[11],P[13],P[15]); m.elbR=Wl?ang3(Wl[12],Wl[14],Wl[16]):ang(P[12],P[14],P[16]); m.elb2=Math.min(m.elbL,m.elbR);
+  m.shY=(P[11].y+P[12].y)/2; m.elH=((P[13].y+P[14].y)/2-m.shY)/torso; m.wrY=(P[15].y+P[16].y)/2;
+  m.wrD=dist(P[15],P[16])/(shW||1); m.wrDY=Math.abs(P[15].y-P[16].y)/torso;
   return m;
 }
 
@@ -259,6 +266,17 @@ const EX={
     f:m=>m.front?null:(Math.abs(m.wr.x-m.sh.x)<=0.3*m.torso?true:'Beban terlalu di depan — dorong lurus ke atas kepala')},
    {t:'a',s:'Postur',lbl:'Tidak condong ke belakang',why:'Kencangkan core dan bokong; punggung bawah jangan melengkung berlebihan.',ref:['ace_lib'],j:[11,12,23,24],
     f:m=>m.front?null:(m.leanBack<=12?true:'Badan condong ke belakang — kencangkan perut & bokong')}
+  ]},
+ fly:{name:'Low cable fly',grp:'Push',view:'Depan (utama) atau samping',p:m=>m.elH*100,enter:40,exit:50,key:m=>`siku ${Math.round(m.elb2)}°`,
+  checks:[
+   {t:'a',s:'Siku',lbl:'Siku sedikit menekuk & konstan',why:'Pertahankan tekukan siku yang sama dari awal sampai akhir. Kesalahan paling umum: menekuk siku terlalu banyak sehingga berubah jadi gerakan press/curl.',ref:['legion_fly','ace_fly'],j:[13,14],
+    f:m=>m.p<50?(m.elb2>=125?true:'Siku terlalu menekuk — jaga tekukan kecil, jangan jadi press/curl'):null},
+   {t:'b',s:'Puncak',lbl:'Tangan bertemu di depan dada atas',why:'Di puncak gerakan, kedua tangan berakhir tepat di depan dada, berjarak beberapa sentimeter, tidak melewati garis tengah tubuh.',ref:['legion_fly','ace_fly'],j:[15,16],
+    f:m=>{if(m.wrY<m.shY-0.3*m.torso)return 'Tangan terlalu tinggi — akhiri di depan dada atas';if(m.wrY>m.shY+0.45*m.torso)return 'Kurang tinggi — angkat sampai depan dada atas';if(m.front&&m.wrD>0.9)return 'Tangan belum bertemu — rapatkan di depan dada';return true}},
+   {t:'b',s:'Simetri',lbl:'Kedua tangan seimbang',why:'Kedua lengan bergerak bersamaan dengan tinggi yang sama.',ref:['ace_fly'],j:[15,16],
+    f:m=>m.front?(m.wrDY<0.15?true:'Tangan tidak sejajar — angkat bersamaan'):null},
+   {t:'r',s:'Badan',lbl:'Badan tegak & stabil',why:'Batang badan tetap tegak dan diam sepanjang gerakan.',ref:['ace_fly'],j:[11,12,23,24],
+    f:(m,r)=>r.tMax-r.tMin<=10?true:'Badan ikut mengayun — kurangi beban'}
   ]},
  deadlift:{name:'Deadlift',grp:'Pull',view:'Samping',p:m=>m.hipA,enter:150,exit:165,key:m=>`panggul ${Math.round(m.hipA)}°`,
   checks:[
@@ -339,41 +357,50 @@ function process(P){
   return {m,bad};
 }
 
+function cycles(a){const t=[...a].sort((x,y)=>x-y),lo=t[Math.floor(t.length*.08)],hi=t[Math.floor(t.length*.92)],r=hi-lo;if(r<=0)return 0;
+  let st=null,n=0;for(const v of a){if(v<lo+r*.3){if(st==='hi')n++;st='lo'}else if(v>hi-r*.3)st='hi'}return n}
 function classify(F){
-  if(F.length<30)return null;
+  if(F.length<40)return null;
   const M=F.map(metrics);
   const q=(a,f)=>{const t=[...a].sort((x,y)=>x-y);return t[Math.min(t.length-1,Math.floor(t.length*f))]};
   const pr=a=>q(a,.92)-q(a,.08);
-  if(q(M.map(m=>m.torsoLean),.5)>55&&q(M.map(m=>m.line),.5)>130)return pr(M.map(m=>m.elbow))>30?'pushup':null;
-  const rK=pr(M.map(m=>m.minKnee)),rE=pr(M.map(m=>m.elbow)),rH=pr(M.map(m=>m.hipA));
-  if(Math.max(rK,rE,rH)<35)return null;
-  if(rH>=35&&(rK>=30||rH>rE)){
+  const ok=(k,sig)=>cycles(sig)>=2?k:null; // minimal 2 rep berulang, supaya gerakan setup tidak terhitung
+  if(q(M.map(m=>m.torsoLean),.5)>55&&q(M.map(m=>m.line),.5)>130){const e=M.map(m=>m.elbow);return pr(e)>30?ok('pushup',e):null}
+  const K=M.map(m=>m.minKnee),E=M.map(m=>m.elbow),H=M.map(m=>m.hipA),EH=M.map(m=>m.elH);
+  const rK=pr(K),rE=pr(E),rH=pr(H),rEH=pr(EH);
+  if(Math.max(rK,rE,rH)<35&&rEH<0.25)return null;
+  if(rH>=35&&(rK>=30||rH>rE)&&rH>rEH*100){
     const d=M.reduce((x,y)=>y.hipA<x.hipA?y:x);
-    if(!d.front&&Math.abs(d.P[27].x-d.P[28].x)/d.torso>0.55)return 'lunge';
-    if(rK<0.65*rH||(d.minKnee>115&&d.hip.y<d.kn.y-0.1*d.torso))return 'deadlift';
-    return 'squat';
+    if(!d.front&&Math.abs(d.P[27].x-d.P[28].x)/d.torso>0.55)return ok('lunge',K);
+    if(rK<0.65*rH||(d.minKnee>115&&d.hip.y<d.kn.y-0.1*d.torso))return ok('deadlift',H);
+    return ok('squat',K);
   }
-  if(rE>=40)return M.filter(m=>m.wr.y<m.P[0].y).length/M.length>0.15?'press':'curl';
+  if(M.filter(m=>m.wr.y<m.P[0].y).length/M.length>0.15)return ok('press',E);
+  if(rEH>=0.25)return ok('fly',EH);
+  if(rE>=40)return ok('curl',E);
   return null;
 }
 function detect(P){
-  buf.push(P);if(buf.length>90)buf.shift();
+  buf.push(P);if(buf.length>150)buf.shift();
   if(++fc%10)return;
   const k=classify(buf);
   if(!k||k===detected){cand=null;candN=0;return}
   if(k===cand)candN++;else{cand=k;candN=1}
   if(candN>=(detected?3:2)&&!st.inRep){
+    // gerakan sebelumnya yang cuma 1-2 rep dianggap gerakan setup (ambil handle, atur beban) -> dibuang
+    if(detected&&st.reps.length-(st.detStart||0)<=2)st.reps.splice(st.detStart||0);
+    st.detStart=st.reps.length;
     detected=cur=k;cand=null;candN=0;st.inRep=false;st.rep=null;st.live={};
     const keep=buf.slice();keep.forEach(p=>process(p));
-    renderMode();renderInfo();setCue(`Terdeteksi: ${EX[k].name}`);
+    renderMode();renderInfo();renderLog();setCue(`Terdeteksi: ${EX[k].name}`);
   }
 }
-function draw(img,lm){
+function draw(img,lm,wl){
   const W=img.videoWidth||img.width,H=img.videoHeight||img.height;
   if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}
   cx.drawImage(img,0,0,W,H);
   if(!lm)return;
-  const P=lm.map(p=>({x:p.x*W,y:p.y*H,visibility:p.visibility}));
+  const P=lm.map(p=>({x:p.x*W,y:p.y*H,visibility:p.visibility}));if(wl)P.w=wl;
   if(auto)detect(P);
   const {m,bad}=(auto&&!detected)?{m:metrics(P),bad:new Set()}:process(P);
   const lw=Math.max(3,Math.min(W,H)/110);
@@ -385,13 +412,13 @@ function draw(img,lm){
   cx.shadowBlur=0;
   for(let i=11;i<33;i++){if((P[i].visibility??1)<0.35)continue;cx.fillStyle='#fff';cx.beginPath();cx.arc(P[i].x,P[i].y,lw*.9,0,7);cx.fill()}
   if(auto&&!detected)return;
-  const e=EX[cur],at=cur==='deadlift'?m.hip:(['pushup','curl','press'].includes(cur)?m.el:(cur==='lunge'?m.frontLeg.kn:m.kn));
+  const e=EX[cur],at=cur==='deadlift'?m.hip:(['pushup','curl','press','fly'].includes(cur)?m.el:(cur==='lunge'?m.frontLeg.kn:m.kn));
   const txt=e.key(m).replace(/^\D+/,'');cx.font=`700 ${Math.round(lw*4.2)}px Inter,sans-serif`;
   const tw=cx.measureText(txt).width,ph=lw*6,pw=tw+lw*4,bx=Math.min(W-pw-4,at.x+lw*3),by=Math.max(4,at.y-ph-lw);
   cx.fillStyle='rgba(0,0,0,.6)';cx.beginPath();cx.roundRect?cx.roundRect(bx,by,pw,ph,ph/2):cx.rect(bx,by,pw,ph);cx.fill();
   cx.fillStyle='#fff';cx.textBaseline='middle';cx.fillText(txt,bx+lw*2,by+ph/2);
 }
-function onResults(r){draw(r.image,r.poseLandmarks)}
+function onResults(r){draw(r.image,r.poseLandmarks,r.poseWorldLandmarks)}
 
 const work=document.createElement('canvas'),wx=work.getContext('2d');
 function mkVideo(){const v=document.createElement('video');v.muted=true;v.playsInline=true;v.setAttribute('playsinline','');v.setAttribute('muted','');
