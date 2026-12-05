@@ -249,7 +249,7 @@ const EX={
    {t:'a',s:'Postur',lbl:'Badan tegak',why:'Batang badan tegak dan stabil, tidak miring atau bergoyang.',ref:['nsca_lunge','ace_lunge'],j:[11,12,23,24],
     f:m=>m.p<150?(m.torsoLean<=25?true:'Badan condong — dada tegak, core dikencangkan'):null}
   ]},
- curl:{name:'Biceps curl',grp:'Pull',view:'Samping',p:m=>m.elbow,enter:120,exit:150,key:m=>`siku ${Math.round(m.elbow)}°`,
+ curl:{name:'Biceps curl',grp:'Pull',upright:true,view:'Samping',p:m=>m.elbow,enter:120,exit:150,key:m=>`siku ${Math.round(m.elbow)}°`,
   checks:[
    {t:'b',s:'Rentang',lbl:'Angkat penuh',why:'Tekuk siku sampai beban dekat bahu untuk rentang gerak penuh.',ref:['ace_lib'],j:[13,14,15,16],
     f:m=>m.elbow<=65?true:'Angkat kurang tinggi — tekuk siku penuh'},
@@ -258,7 +258,7 @@ const EX={
    {t:'r',s:'Ayunan',lbl:'Tanpa mengayun badan',why:'Badan tegak dan diam; mengayun berarti beban terlalu berat.',ref:['ace_lib'],j:[11,12,23,24],
     f:(m,r)=>r.tMax-r.tMin<=10?true:'Badan mengayun — kurangi beban, gerak terkontrol'}
   ]},
- press:{name:'Overhead press',grp:'Push',view:'Samping',p:m=>180-m.elbow,enter:60,exit:90,key:m=>`siku ${Math.round(m.elbow)}°`,
+ press:{name:'Overhead press',grp:'Push',upright:true,view:'Samping',p:m=>180-m.elbow,enter:60,exit:90,key:m=>`siku ${Math.round(m.elbow)}°`,
   checks:[
    {t:'b',s:'Lockout',lbl:'Kunci siku penuh di atas',why:'Dorong sampai lengan lurus di atas kepala.',ref:['ace_lib'],j:[13,14],
     f:m=>m.elbow>=162?true:'Belum lurus — kunci siku penuh di atas'},
@@ -267,10 +267,10 @@ const EX={
    {t:'a',s:'Postur',lbl:'Tidak condong ke belakang',why:'Kencangkan core dan bokong; punggung bawah jangan melengkung berlebihan.',ref:['ace_lib'],j:[11,12,23,24],
     f:m=>m.front?null:(m.leanBack<=12?true:'Badan condong ke belakang — kencangkan perut & bokong')}
   ]},
- fly:{name:'Low cable fly',grp:'Push',view:'Depan (utama) atau samping',p:m=>m.elH*100,enter:40,exit:50,key:m=>`siku ${Math.round(m.elb2)}°`,
+ fly:{name:'Low cable fly',grp:'Push',view:'Depan (utama) atau samping',p:m=>m.elH*100,enter:40,exit:50,adapt:[9,4],upright:true,minAmp:14,minFrames:1,key:m=>`siku ${Math.round(m.elb2)}°`,
   checks:[
    {t:'a',s:'Siku',lbl:'Siku sedikit menekuk & konstan',why:'Pertahankan tekukan siku yang sama dari awal sampai akhir. Kesalahan paling umum: menekuk siku terlalu banyak sehingga berubah jadi gerakan press/curl.',ref:['legion_fly','ace_fly'],j:[13,14],
-    f:m=>m.p<50?(m.elb2>=125?true:'Siku terlalu menekuk — jaga tekukan kecil, jangan jadi press/curl'):null},
+    f:m=>m.p<(m.pIn??50)?(m.elb2>=125?true:'Siku terlalu menekuk — jaga tekukan kecil, jangan jadi press/curl'):null},
    {t:'b',s:'Puncak',lbl:'Tangan bertemu di depan dada atas',why:'Di puncak gerakan, kedua tangan berakhir tepat di depan dada, berjarak beberapa sentimeter, tidak melewati garis tengah tubuh.',ref:['legion_fly','ace_fly'],j:[15,16],
     f:m=>{if(m.wrY<m.shY-0.3*m.torso)return 'Tangan terlalu tinggi — akhiri di depan dada atas';if(m.wrY>m.shY+0.45*m.torso)return 'Kurang tinggi — angkat sampai depan dada atas';if(m.front&&m.wrD>0.9)return 'Tangan belum bertemu — rapatkan di depan dada';return true}},
    {t:'b',s:'Simetri',lbl:'Kedua tangan seimbang',why:'Kedua lengan bergerak bersamaan dengan tinggi yang sama.',ref:['ace_fly'],j:[15,16],
@@ -316,11 +316,16 @@ function renderPills(live){
   if(auto&&!detected){$('pills').innerHTML='<span class="pill"><i></i>Mendeteksi gerakan…</span>';return}
   $('pills').innerHTML=EX[cur].checks.map((c,i)=>{const v=live[i];const cls=v===true?'ok':(typeof v==='string'?'bad':'');return `<span class="pill ${cls}"><i></i>${esc(c.s)}</span>`}).join('');
 }
+function sets(){const out=[];let cur=null,prev=null;
+  st.reps.forEach((x,i)=>{const gap=prev?x.t-prev.t:0;
+    if(!cur||x.ex!==cur.ex||gap>8||x.brk){const drop=cur&&x.ex===cur.ex&&gap<=40;cur={ex:x.ex,drop,reps:[],start:i};out.push(cur)}
+    cur.reps.push(x);prev=x});return out}
 function renderLog(){
-  const r=st.reps;
-  $('reps').innerHTML=`${r.length}<small>rep</small>`;
-  $('score').innerHTML=`${r.length?Math.round(r.reduce((s,x)=>s+x.score,0)/r.length)+'%':'–'}<small>skor</small>`;
-  $('logL').innerHTML=r.length?r.map((x,i)=>`<div class="rep"><span class="n">${i+1}</span><span>${x.issues.length?x.issues.map(esc).join('<br>'):'Sesuai standar'}<br><span class="k">${esc(x.ex)} · ${esc(x.key)}</span></span><span class="s ${x.score<100?'b':''}">${x.score}%</span></div>`).join('')
+  const r=st.reps,S=sets(),avg=a=>Math.round(a.reduce((s,x)=>s+x.score,0)/a.length);
+  $('reps').innerHTML=`${r.length}<small>rep${S.length>1?` · ${S.length} set`:''}</small>`;
+  $('score').innerHTML=`${r.length?avg(r)+'%':'–'}<small>skor</small>`;
+  let n=0;
+  $('logL').innerHTML=r.length?S.map((g,i)=>`<div class="grp" style="margin-top:${i?18:0}px">Set ${i+1}${g.drop?' · drop':''} · ${esc(g.ex)} · ${g.reps.length} rep · ${avg(g.reps)}%</div>`+g.reps.map(x=>{n++;return `<div class="rep"><span class="n">${n}</span><span>${x.issues.length?x.issues.map(esc).join('<br>'):'Sesuai standar'}<br><span class="k">${esc(x.key)}</span></span><span class="s ${x.score<100?'b':''}">${x.score}%</span></div>`}).join('')).join('')
     :'<p class="note" style="margin:0">Belum ada rep. Upload video atau tekan tombol bulat untuk kamera live.</p>';
 }
 function reset(){st={reps:[],inRep:false,rep:null,live:{}};detected=null;buf=[];fc=0;cand=null;candN=0;if(auto)renderMode();renderLog();renderPills({});$('cue').classList.remove('on')}
@@ -329,25 +334,33 @@ function setCue(t,isBad){const c=$('cue');$('cueT').textContent=t;c.classList.to
 
 function process(P){
   const e=EX[cur], m=metrics(P); m.p=e.p(m);
+  // badan membungkuk/berlutut saat latihan berdiri = sedang setup/ganti beban: jangan hitung
+  if(e.upright&&m.torsoLean>35){st.inRep=false;st.rep=null;st.leanT0=st.leanT0??now();if(now()-st.leanT0>0.7)st.brk=true;return {m,bad:new Set()}}
+  st.leanT0=null;
+  // ambang adaptif: posisi istirahat tiap orang/alat beda (mis. kabel menarik lengan sedikit ke atas)
+  let enter=e.enter,exit=e.exit;
+  if(e.adapt){const h=st.hist=(st.hist||[]),tn=now();if(m.p<100)h.push([tn,m.p]);while(h.length&&h[0][0]<tn-5)h.shift();
+    if(h.length>=5){const t=h.map(x=>x[1]).sort((x,y)=>x-y),base=t[Math.floor(t.length*.85)];enter=Math.min(e.enter+15,base-e.adapt[0]);exit=Math.min(e.exit+15,base-e.adapt[1])}}
+  m.pIn=exit;
   if(m.vis<0.4){setCue('Mundur sedikit — seluruh badan harus terlihat',true);return {m,bad:new Set()}}
   const live={},bad=new Set();
   e.checks.forEach((c,i)=>{ if(c.t==='a'){const v=c.f(m);live[i]=v; if(typeof v==='string'){c.j.forEach(j=>bad.add(j))}} });
-  if(!st.inRep&&m.p<e.enter){st.inRep=true;st.rep={min:m,fails:{},app:{},msg:{},tMin:m.torsoLean,tMax:m.torsoLean,frames:0}}
+  if(!st.inRep&&m.p<enter){st.inRep=true;st.rep={t0:now(),hi:m.p,min:m,fails:{},app:{},msg:{},tMin:m.torsoLean,tMax:m.torsoLean,frames:0}}
   if(st.inRep){
     const r=st.rep;r.frames++;
-    if(m.p<r.min.p)r.min=m;
+    if(m.p<r.min.p)r.min=m;if(m.p>r.hi)r.hi=m.p;
     r.tMin=Math.min(r.tMin,m.torsoLean);r.tMax=Math.max(r.tMax,m.torsoLean);
     e.checks.forEach((c,i)=>{if(c.t!=='a')return;if(live[i]!==null&&live[i]!==undefined)r.app[i]=1;if(typeof live[i]==='string'){r.fails[i]=(r.fails[i]||0)+1;r.msg[i]=live[i]}});
-    if(m.p>e.exit){
+    if(m.p>exit){
       st.inRep=false;
-      if(r.frames>=4){
+      if(r.frames>=(e.minFrames||3)&&(!e.minAmp||Math.max(r.hi,m.p)-r.min.p>=e.minAmp)){
         const issues=[];let pass=0,tot=0;const res={};
         e.checks.forEach((c,i)=>{let v;
           if(c.t==='a')v=r.fails[i]>=3?r.msg[i]:(r.app[i]?true:null);
           else v=c.f(r.min,r);
           if(v===null)return; tot++; res[i]=v; if(v===true)pass++; else issues.push(v);});
-        st.reps.push({ex:e.name,score:tot?Math.round(pass/tot*100):100,issues,key:e.key(r.min)});
-        st.live=res;renderLog();
+        st.reps.push({brk:!!st.brk,t:now(),ex:e.name,score:tot?Math.round(pass/tot*100):100,issues,key:e.key(r.min)});
+        st.live=res;st.brk=false;renderLog();
         setCue(issues.length?issues[0]:`Rep ${st.reps.length} — bagus`,!!issues.length);
       }
     }
@@ -360,7 +373,7 @@ function process(P){
 function cycles(a){const t=[...a].sort((x,y)=>x-y),lo=t[Math.floor(t.length*.08)],hi=t[Math.floor(t.length*.92)],r=hi-lo;if(r<=0)return 0;
   let st=null,n=0;for(const v of a){if(v<lo+r*.3){if(st==='hi')n++;st='lo'}else if(v>hi-r*.3)st='hi'}return n}
 function classify(F){
-  if(F.length<40)return null;
+  if(F.length<24)return null;
   const M=F.map(metrics);
   const q=(a,f)=>{const t=[...a].sort((x,y)=>x-y);return t[Math.min(t.length-1,Math.floor(t.length*f))]};
   const pr=a=>q(a,.92)-q(a,.08);
@@ -368,20 +381,20 @@ function classify(F){
   if(q(M.map(m=>m.torsoLean),.5)>55&&q(M.map(m=>m.line),.5)>130){const e=M.map(m=>m.elbow);return pr(e)>30?ok('pushup',e):null}
   const K=M.map(m=>m.minKnee),E=M.map(m=>m.elbow),H=M.map(m=>m.hipA),EH=M.map(m=>m.elH);
   const rK=pr(K),rE=pr(E),rH=pr(H),rEH=pr(EH);
-  if(Math.max(rK,rE,rH)<35&&rEH<0.25)return null;
+  if(Math.max(rK,rE,rH)<35&&rEH<0.18)return null;
   if(rH>=35&&(rK>=30||rH>rE)&&rH>rEH*100){
     const d=M.reduce((x,y)=>y.hipA<x.hipA?y:x);
     if(!d.front&&Math.abs(d.P[27].x-d.P[28].x)/d.torso>0.55)return ok('lunge',K);
     if(rK<0.65*rH||(d.minKnee>115&&d.hip.y<d.kn.y-0.1*d.torso))return ok('deadlift',H);
     return ok('squat',K);
   }
-  if(M.filter(m=>m.wr.y<m.P[0].y).length/M.length>0.15)return ok('press',E);
-  if(rEH>=0.25)return ok('fly',EH);
+  if(M.filter(m=>m.wr.y<m.P[0].y).length/M.length>0.15&&q(EH,.05)<-0.1)return ok('press',E); // press: siku naik melewati bahu
+  if(rEH>=0.18)return ok('fly',EH); // curl: siku diam di samping badan, jadi tinggi siku hampir tidak berubah
   if(rE>=40)return ok('curl',E);
   return null;
 }
 function detect(P){
-  buf.push(P);if(buf.length>150)buf.shift();
+  P.t=now();buf.push(P);while(buf.length&&buf[0].t<P.t-8||buf.length>300)buf.shift();
   if(++fc%10)return;
   const k=classify(buf);
   if(!k||k===detected){cand=null;candN=0;return}
@@ -389,8 +402,8 @@ function detect(P){
   if(candN>=(detected?3:2)&&!st.inRep){
     // gerakan sebelumnya yang cuma 1-2 rep dianggap gerakan setup (ambil handle, atur beban) -> dibuang
     if(detected&&st.reps.length-(st.detStart||0)<=2)st.reps.splice(st.detStart||0);
-    st.detStart=st.reps.length;
-    detected=cur=k;cand=null;candN=0;st.inRep=false;st.rep=null;st.live={};
+    st.prevDet=detected;st.detStart=st.reps.length;
+    detected=cur=k;cand=null;candN=0;st.inRep=false;st.rep=null;st.live={};st.hist=[];
     const keep=buf.slice();keep.forEach(p=>process(p));
     renderMode();renderInfo();renderLog();setCue(`Terdeteksi: ${EX[k].name}`);
   }
@@ -431,6 +444,8 @@ async function sendFrame(v){
   wx.drawImage(v,0,0,w,h);
   await wait(pose.send({image:work}),6000);
 }
+function now(){return src&&!src.srcObject?src.currentTime:performance.now()/1000}
+function tidy(){if(auto&&detected&&st.prevDet&&st.reps.length-(st.detStart||0)<=2){st.reps.splice(st.detStart||0);detected=cur=st.prevDet;renderLog();renderMode();renderInfo()}}
 function prog(x){$('prog').style.width=(x==null?0:x*100)+'%'}
 function begin(v){$('empty').style.display='none';$('frame').style.display='none';cv.style.visibility='visible';running=true;src=v;$('shutter').classList.add('rec');$('shutter').setAttribute('aria-label','Stop')}
 function stop(){running=false;job++;
@@ -452,7 +467,7 @@ async function analyzeFile(f){
     prog(t/dur);
   }
   if(job!==my)return;
-  stop();setCue(`Selesai — ${st.reps.length} rep dianalisis`);if(st.reps.length)openSheet('log');
+  tidy();stop();setCue(`Selesai — ${st.reps.length} rep dianalisis`);if(st.reps.length)openSheet('log');
 }
 async function liveLoop(my){
   while(job===my&&src){
@@ -475,7 +490,7 @@ $('file').addEventListener('change',e=>{
   analyzeFile(f);
 });
 $('shutter').addEventListener('click',()=>{
-  if(running){const live=!!stream;stop();if(st.reps.length)openSheet('log');else if(!live)setCue('Analisis dihentikan');return}
+  if(running){const live=!!stream;tidy();stop();if(st.reps.length)openSheet('log');else if(!live)setCue('Analisis dihentikan');return}
   if(!pose){setCue('Model belum siap, tunggu sebentar',true);return}
   reset();startCam();
 });
@@ -502,7 +517,7 @@ document.querySelector('.seg').addEventListener('click',e=>{const b=e.target.clo
 $('resetBtn').addEventListener('click',reset);
 $('copyBtn').addEventListener('click',async()=>{
   const avg=st.reps.length?Math.round(st.reps.reduce((s,x)=>s+x.score,0)/st.reps.length)+'%':'–';
-  const t=`Laporan latihan: ${st.reps.length} rep, skor rata-rata ${avg}\n`+st.reps.map((x,i)=>`Rep ${i+1} ${x.ex} (${x.score}%, ${x.key}): ${x.issues.join('; ')||'sesuai standar'}`).join('\n');
+  let n=0;const t=`Laporan latihan: ${st.reps.length} rep, skor rata-rata ${avg}\n`+sets().map((g,i)=>`\nSet ${i+1}${g.drop?' (drop)':''} — ${g.ex}, ${g.reps.length} rep\n`+g.reps.map(x=>`Rep ${++n} (${x.score}%, ${x.key}): ${x.issues.join('; ')||'sesuai standar'}`).join('\n')).join('\n');
   try{await navigator.clipboard.writeText(t);$('copyBtn').textContent='Tersalin'}catch(e){$('copyBtn').textContent='Gagal menyalin'}
   setTimeout(()=>$('copyBtn').textContent='Salin laporan',1500);
 });
